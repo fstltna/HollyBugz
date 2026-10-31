@@ -20,13 +20,14 @@
 ;==============================================================================
 
 @APPTITLE "HollyBugz"
+@APPICON {Ic16x16 = "icons/ic16x16.png", Ic24x24 = "icons/ic24x24.png", Ic32x32 = "icons/ic32x32.png", Ic48x48 = "icons/ic48x48.png", Ic64x64 = "icons/ic64x64.png", Ic96x96 = "icons/ic96x96.png", Ic128x128 = "icons/ic128x128.png", Ic256x256 = "icons/ic256x256.png", Ic512x512 = "icons/ic512x512.png", Ic1024x1024 = "icons/ic1024x1024.png"}
 @DISPLAY {Title = "HollyBugz", Width = 840, Height = 640, ScaleMode = #SCALEMODE_AUTO, Sizeable = True, SmoothScale = True, KeepProportions = True, Color = $0D1117}
 
 ; Sprites (linked into the executable when compiled)
-@BRUSH 1, "hb_player.png"
-@BRUSH 2, "hb_bug.png"
-@BRUSH 3, "hb_rock.png"
-@BRUSH 4, "hb_rubble.png"
+@BRUSH 1, "hb_player.png", {LoadAlpha = True}
+@BRUSH 2, "hb_bug.png", {LoadAlpha = True}
+@BRUSH 3, "hb_rock.png", {LoadAlpha = True}
+@BRUSH 4, "hb_rubble.png", {LoadAlpha = True}
 
 ;------------------------------------------------------------------------------
 ; Settings   (if you change GRID or CELL, also change the display size above:

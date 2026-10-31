@@ -11,6 +11,8 @@ A "Robots / Daleks" style game written in [Hollywood](https://www.hollywood-mal.
 | `hb_bug.png` | Enemy sprite (16×16) |
 | `hb_rock.png` | Rock obstacle sprite (16×16) |
 | `hb_rubble.png` | Rubble sprite (left behind when bugs crash) |
+| `HollyBugz.ico` | Windows icon (for shortcuts; Hollywood itself uses the PNGs below) |
+| `icons/` | Application icon in sizes 16 to 1024 px, used by `@APPICON` |
 | `HollyBugz.scores` | High score file, created automatically on first game over |
 
 The sprites are linked into the game with `@BRUSH`. The PNGs must be in the same folder as the script when you run or compile it, but a compiled executable contains them, so you only need to distribute the executable (plus the score file it creates).
