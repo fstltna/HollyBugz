@@ -1,0 +1,678 @@
+;==============================================================================
+; HollyBugz  -  a "Robots / Daleks" style game written in Hollywood
+;
+; Outlast the bugs: they all move one square closer to you every turn.
+; Make them crash into each other or into rocks / rubble. Clear every bug
+; to advance to the next (harder) level.
+;
+; Needs the sprite PNGs next to this script:
+;     hb_player.png  hb_bug.png  hb_rock.png  hb_rubble.png
+; (If a PNG is missing, a plain coloured square is used instead.)
+;
+; Speeds:  1 = STEP (waits for you)
+;          2 = SLOW (turn ends automatically after 3 seconds)
+;          3 = FAST (turn ends automatically after 1 second)
+;          In SLOW/FAST the turn ends as soon as you move, or when the
+;          time runs out (you then simply "wait" that turn).
+;==============================================================================
+
+@APPTITLE "HollyBugz"
+@DISPLAY {Title = "HollyBugz", Width = 840, Height = 640, ScaleMode = #SCALEMODE_AUTO, Sizeable = True, SmoothScale = True, KeepProportions = True, Color = $0D1117}
+
+;------------------------------------------------------------------------------
+; Settings   (if you change GRID or CELL, also change the display size above:
+;             Width = GRID*CELL + 200, Height = GRID*CELL)
+;------------------------------------------------------------------------------
+Global GRID = 80                 ; 80 x 80 locations
+Global CELL = 8                  ; pixels per location
+Global BOARDPX = GRID * CELL
+Global PANELX = BOARDPX
+Global START_BUGS = 30           ; bugs on level 1
+Global BUGS_PER_LEVEL = 5        ; extra bugs for every new level
+Global MAX_TELEPORTS = 3
+Global SLOW_MS = 3000
+Global FAST_MS = 1000
+Global SCOREFILE = "HollyBugz.scores"
+
+;------------------------------------------------------------------------------
+; Game state
+;------------------------------------------------------------------------------
+Global G = {state = "title", mode = 0, level = 1, score = 0, tele = 3, ne = 0, alive = 0, px = 40, py = 40, nobs = 0, turnStart = 0, showScores = False, held = 0, nscores = 0, lastWhen = "", dead = False, lockUntil = 0, msg = "", msgUntil = 0}
+Global Cells = {}      ; 0 = empty, 1 = rock, 2 = rubble
+Global EOcc = {}       ; enemy occupancy / collision counter per cell
+Global EX = {}
+Global EY = {}
+Global EAlive = {}
+Global NX = {}
+Global NY = {}
+Global NOK = {}
+Global OBX = {}
+Global OBY = {}
+Global OBK = {}
+Global Scores = {}
+Global KeyDir = {}
+
+Local k
+For k = 0 To GRID * GRID - 1
+	Cells[k] = 0
+	EOcc[k] = 0
+Next
+
+KeyDir["UP"]    = {dx = 0,  dy = -1}
+KeyDir["DOWN"]  = {dx = 0,  dy = 1}
+KeyDir["LEFT"]  = {dx = -1, dy = 0}
+KeyDir["RIGHT"] = {dx = 1,  dy = 0}
+KeyDir["Q"] = {dx = -1, dy = -1}
+KeyDir["W"] = {dx = 0,  dy = -1}
+KeyDir["E"] = {dx = 1,  dy = -1}
+KeyDir["A"] = {dx = -1, dy = 0}
+KeyDir["S"] = {dx = 0,  dy = 0}
+KeyDir["D"] = {dx = 1,  dy = 0}
+KeyDir["Z"] = {dx = -1, dy = 1}
+KeyDir["X"] = {dx = 0,  dy = 1}
+KeyDir["C"] = {dx = 1,  dy = 1}
+KeyDir["5"]   = {dx = 0,  dy = 0}    ; 5 = end turn without moving
+KeyDir["NP7"] = {dx = -1, dy = -1}
+KeyDir["NP8"] = {dx = 0,  dy = -1}
+KeyDir["NP9"] = {dx = 1,  dy = -1}
+KeyDir["NP4"] = {dx = -1, dy = 0}
+KeyDir["NP5"] = {dx = 0,  dy = 0}
+KeyDir["NP6"] = {dx = 1,  dy = 0}
+KeyDir["NP1"] = {dx = -1, dy = 1}
+KeyDir["NP2"] = {dx = 0,  dy = 1}
+KeyDir["NP3"] = {dx = 1,  dy = 1}
+
+;==============================================================================
+; Small helpers
+;==============================================================================
+Function p_Rand(n)
+	Local r = Rnd(n)
+	If r >= n Then r = n - 1
+	Return(r)
+EndFunction
+
+Function p_Sign(v)
+	If v > 0 Then Return(1)
+	If v < 0 Then Return(-1)
+	Return(0)
+EndFunction
+
+Function p_Cheb(ax, ay, bx, by)
+	Local dx = Abs(ax - bx)
+	Local dy = Abs(ay - by)
+	If dx > dy Then Return(dx)
+	Return(dy)
+EndFunction
+
+Function p_Text(fnt, x, y, txt, col)
+	UseFont(fnt)
+	SetFontStyle(#ANTIALIAS)
+	SetFontColor(col)
+	TextOut(x, y, txt)
+EndFunction
+
+Function p_TextC(fnt, cx, y, txt, col)
+	UseFont(fnt)
+	SetFontStyle(#ANTIALIAS)
+	SetFontColor(col)
+	TextOut(Int(cx - TextWidth(txt) / 2), y, txt)
+EndFunction
+
+Function p_Window(x, y, w, h, ttl)
+	Box(x - 3, y - 3, w + 6, h + 6, $C9A227)
+	Box(x, y, w, h, $161B22)
+	Box(x, y, w, 30, $23563A)
+	p_TextC(4, x + w / 2, y + 3, ttl, $FFFFFF)
+EndFunction
+
+;==============================================================================
+; Sprites
+;==============================================================================
+Function p_LoadSprite(id, fname, fallback)
+	If Exists(fname)
+		LoadBrush(id, fname)
+		ScaleBrush(id, CELL, CELL, True)
+	Else
+		CreateBrush(id, CELL, CELL, fallback)
+	EndIf
+EndFunction
+
+Function p_LoadSprites()
+	p_LoadSprite(1, "hb_player.png", $FFD728)
+	p_LoadSprite(2, "hb_bug.png",    $DC3228)
+	p_LoadSprite(3, "hb_rock.png",   $7D828C)
+	p_LoadSprite(4, "hb_rubble.png", $465F28)
+EndFunction
+
+;==============================================================================
+; High scores (top 10, with date)
+;==============================================================================
+Function p_LoadScores()
+	G.nscores = 0
+	If Exists(SCOREFILE)
+		Local err = ?OpenFile(2, SCOREFILE, #MODE_READ)
+		If err = #ERR_NONE
+			Local t = ReadTable(2)
+			CloseFile(2)
+			If t <> Nil
+				Local i
+				For i = 0 To t.count - 1
+					Scores[i] = t.items[i]
+				Next
+				G.nscores = t.count
+			EndIf
+		EndIf
+	EndIf
+EndFunction
+
+Function p_SaveScores()
+	Local t = {count = G.nscores, items = Scores}
+	Local err = ?OpenFile(2, SCOREFILE, #MODE_WRITE)
+	If err = #ERR_NONE
+		WriteTable(2, t)
+		CloseFile(2)
+	EndIf
+EndFunction
+
+Function p_RecordScore()
+	If G.score < 1 Then Return
+	Local stamp = GetDate(#DATELOCAL)
+	Local entry = {score = G.score, level = G.level, date = LeftStr(stamp, 11), when = stamp}
+	Local n = G.nscores
+	Local pos = n
+	Local i
+	For i = 0 To n - 1
+		If entry.score > Scores[i].score
+			pos = i
+			Break
+		EndIf
+	Next
+	If pos > 9 Then Return
+	Local last = n
+	If last > 9 Then last = 9
+	For i = last To pos + 1 Step -1
+		Scores[i] = Scores[i - 1]
+	Next
+	Scores[pos] = entry
+	If n < 10 Then G.nscores = n + 1
+	G.lastWhen = stamp
+	p_SaveScores()
+EndFunction
+
+;==============================================================================
+; Level / board setup
+;==============================================================================
+Function p_AddObstacle(x, y, kind)
+	Local idx = y * GRID + x
+	If Cells[idx] <> 0 Then Return
+	Cells[idx] = kind
+	OBX[G.nobs] = x
+	OBY[G.nobs] = y
+	OBK[G.nobs] = kind
+	G.nobs = G.nobs + 1
+EndFunction
+
+; find a random free cell at least minDist squares away from the player
+Function p_FindCell(minDist)
+	Local tries, x, y, idx
+	For tries = 1 To 3000
+		x = p_Rand(GRID)
+		y = p_Rand(GRID)
+		idx = y * GRID + x
+		If Cells[idx] = 0 And EOcc[idx] = 0
+			If minDist = 0 Or p_Cheb(x, y, G.px, G.py) >= minDist
+				Return({x = x, y = y})
+			EndIf
+		EndIf
+	Next
+	Return(Nil)
+EndFunction
+
+Function p_NewLevel()
+	Local i, c, nrocks
+	For i = 0 To GRID * GRID - 1
+		Cells[i] = 0
+		EOcc[i] = 0
+	Next
+	G.nobs = 0
+	G.dead = False
+	G.ne = START_BUGS + (G.level - 1) * BUGS_PER_LEVEL
+	G.alive = G.ne
+	G.px = 8 + p_Rand(GRID - 16)
+	G.py = 8 + p_Rand(GRID - 16)
+
+	nrocks = 12 + (G.level - 1) * 2
+	If nrocks > 80 Then nrocks = 80
+	For i = 1 To nrocks
+		c = p_FindCell(3)
+		If c <> Nil Then p_AddObstacle(c.x, c.y, 1)
+	Next
+
+	For i = 0 To G.ne - 1
+		NOK[i] = False
+		c = p_FindCell(6)
+		If c <> Nil
+			EX[i] = c.x
+			EY[i] = c.y
+			EAlive[i] = True
+			EOcc[c.y * GRID + c.x] = 1
+		Else
+			EX[i] = 0
+			EY[i] = 0
+			EAlive[i] = False
+			G.alive = G.alive - 1
+		EndIf
+	Next
+	G.turnStart = GetTimer(1)
+	G.held = 0
+EndFunction
+
+Function p_StartGame()
+	G.level = 1
+	G.score = 0
+	G.tele = MAX_TELEPORTS
+	p_NewLevel()
+	G.state = "play"
+EndFunction
+
+Function p_NextLevel()
+	G.level = G.level + 1
+	If G.tele < MAX_TELEPORTS Then G.tele = G.tele + 1
+	p_NewLevel()
+	G.state = "play"
+EndFunction
+
+Function p_GameOver(caught)
+	If G.state <> "play" Then Return
+	G.state = "over"
+	G.dead = caught
+	G.lockUntil = GetTimer(1) + 800
+	p_RecordScore()
+	G.showScores = True
+EndFunction
+
+;==============================================================================
+; Turn logic
+;==============================================================================
+Function p_EnemyTurn()
+	Local i, d
+	Local n = G.ne
+	Local px = G.px
+	Local py = G.py
+	Local pidx = py * GRID + px
+	Local caught = False
+
+	; 1. lift every bug off the board and work out where it wants to go
+	For i = 0 To n - 1
+		NOK[i] = False
+		If EAlive[i]
+			EOcc[EY[i] * GRID + EX[i]] = 0
+			NX[i] = EX[i] + p_Sign(px - EX[i])
+			NY[i] = EY[i] + p_Sign(py - EY[i])
+		EndIf
+	Next
+
+	; 2. bugs that walk into a rock or rubble are destroyed; count the others
+	For i = 0 To n - 1
+		If EAlive[i]
+			d = NY[i] * GRID + NX[i]
+			If Cells[d] <> 0
+				EAlive[i] = False
+				G.alive = G.alive - 1
+			Else
+				EOcc[d] = EOcc[d] + 1
+				NOK[i] = True
+			EndIf
+		EndIf
+	Next
+
+	; 3. did any surviving bug reach the player?
+	For i = 0 To n - 1
+		If EAlive[i]
+			If NY[i] * GRID + NX[i] = pidx Then caught = True
+		EndIf
+	Next
+
+	; 4. bugs sharing a square crash into each other and leave rubble
+	For i = 0 To n - 1
+		If EAlive[i]
+			d = NY[i] * GRID + NX[i]
+			If EOcc[d] > 1
+				If d <> pidx Then p_AddObstacle(NX[i], NY[i], 2)
+				EAlive[i] = False
+				G.alive = G.alive - 1
+			EndIf
+		EndIf
+	Next
+
+	; 5. reset counters and put the survivors down on their new squares
+	For i = 0 To n - 1
+		If NOK[i] Then EOcc[NY[i] * GRID + NX[i]] = 0
+	Next
+	For i = 0 To n - 1
+		If EAlive[i]
+			EX[i] = NX[i]
+			EY[i] = NY[i]
+			EOcc[EY[i] * GRID + EX[i]] = 1
+		EndIf
+	Next
+
+	If caught
+		p_GameOver(True)
+		Return
+	EndIf
+
+	; one point for every step survived
+	G.score = G.score + 1
+
+	If G.alive <= 0
+		G.state = "levelup"
+		G.lockUntil = GetTimer(1) + 600
+	EndIf
+EndFunction
+
+Function p_PlayerTurn(dx, dy, teleport)
+	If G.state <> "play" Then Return
+	Local tx, ty, c
+
+	If teleport
+		If G.tele < 1
+			G.msg = "No teleports left!"
+			G.msgUntil = GetTimer(1) + 1500
+			Return
+		EndIf
+		G.tele = G.tele - 1
+		c = p_FindCell(0)
+		If c = Nil Then Return
+		G.px = c.x
+		G.py = c.y
+	Else
+		tx = G.px + dx
+		ty = G.py + dy
+		If tx < 0 Or tx >= GRID Or ty < 0 Or ty >= GRID Then Return
+		If Cells[ty * GRID + tx] <> 0 Then Return
+		G.px = tx
+		G.py = ty
+		If EOcc[ty * GRID + tx] > 0
+			p_GameOver(True)
+			Return
+		EndIf
+	EndIf
+
+	p_EnemyTurn()
+	G.turnStart = GetTimer(1)
+EndFunction
+
+;==============================================================================
+; Drawing
+;==============================================================================
+Function p_DrawScores()
+	Local x = 100
+	Local y = 70
+	Local i, ry, col
+	If G.state = "over"
+		p_Window(x, y, 440, 470, "GAME OVER  -  TOP 10 SCORES")
+	Else
+		p_Window(x, y, 440, 470, "TOP 10 SCORES")
+	EndIf
+	p_Text(2, x + 24,  y + 44, "#",     $8B949E)
+	p_Text(2, x + 70,  y + 44, "Score", $8B949E)
+	p_Text(2, x + 170, y + 44, "Level", $8B949E)
+	p_Text(2, x + 260, y + 44, "Date",  $8B949E)
+	Line(x + 14, y + 72, x + 426, y + 72, $30363D)
+	For i = 0 To 9
+		ry = y + 82 + i * 31
+		If i < G.nscores
+			If Scores[i].when = G.lastWhen
+				Box(x + 10, ry - 3, 420, 28, $23563A)
+			EndIf
+			col = $E6EDF3
+			If i = 0 Then col = $F2C14E
+			p_Text(2, x + 24,  ry, StrStr(i + 1), col)
+			p_Text(2, x + 70,  ry, StrStr(Scores[i].score), col)
+			p_Text(2, x + 170, ry, StrStr(Scores[i].level), col)
+			p_Text(2, x + 260, ry, Scores[i].date, col)
+		Else
+			p_Text(2, x + 24, ry, StrStr(i + 1) .. "   -", $3D444D)
+		EndIf
+	Next
+	If G.state = "over"
+		p_TextC(2, x + 220, y + 398, "Game over - you scored " .. StrStr(G.score), $F85149)
+	EndIf
+	p_TextC(1, x + 220, y + 440, "Press H, ESC, SPACE or click to close", $8B949E)
+EndFunction
+
+Function p_DrawPanel()
+	Local x0 = PANELX + 14
+	Local i, col, f, w, lim, el, spd
+	Box(PANELX, 0, 200, BOARDPX, $0E1116)
+	Box(PANELX, 0, 2, BOARDPX, $30363D)
+
+	p_Text(4, x0, 10, "HOLLYBUGZ", $F2C14E)
+	p_Text(2, x0, 54,  "Level  " .. StrStr(G.level), $E6EDF3)
+	p_Text(2, x0, 80,  "Score  " .. StrStr(G.score), $E6EDF3)
+	p_Text(2, x0, 106, "Bugs   " .. StrStr(G.alive), $E6EDF3)
+
+	p_Text(1, x0, 140, "Teleports", $8B949E)
+	For i = 0 To MAX_TELEPORTS - 1
+		col = $2A313B
+		If i < G.tele Then col = $39A0FF
+		Box(x0 + i * 30, 160, 24, 14, col)
+	Next
+
+	spd = "STEP"
+	lim = 0
+	If G.mode = 1
+		spd = "SLOW  3s"
+		lim = SLOW_MS
+	EndIf
+	If G.mode = 2
+		spd = "FAST  1s"
+		lim = FAST_MS
+	EndIf
+	p_Text(2, x0, 190, "Speed: " .. spd, $E6EDF3)
+
+	Box(x0, 222, 172, 10, $21262D)
+	If lim > 0 And G.state = "play"
+		el = GetTimer(1) - G.turnStart
+		If G.showScores Then el = G.held
+		f = 1 - el / lim
+		If f < 0 Then f = 0
+		If f > 1 Then f = 1
+		w = Int(172 * f)
+		col = $3FB950
+		If f < 0.5 Then col = $D29922
+		If f < 0.25 Then col = $F85149
+		If w > 0 Then Box(x0, 222, w, 10, col)
+	Else
+		If G.mode = 0 Then p_Text(1, x0, 238, "Waiting for your move", $6E7681)
+	EndIf
+
+	p_Text(1, x0, 270, "CONTROLS", $F2C14E)
+	p_Text(1, x0, 290, "Arrows/numpad  move", $9AA7B4)
+	p_Text(1, x0, 308, "Q E Z C  diagonals", $9AA7B4)
+	p_Text(1, x0, 326, "5 / S  end turn (wait)", $9AA7B4)
+	p_Text(1, x0, 344, "SPACE  teleport", $9AA7B4)
+	p_Text(1, x0, 362, "1/2/3 speed (new game)", $9AA7B4)
+	p_Text(1, x0, 380, "H  high scores", $9AA7B4)
+	p_Text(1, x0, 398, "ESC  end game", $9AA7B4)
+
+	If GetTimer(1) < G.msgUntil Then p_Text(2, x0, 450, G.msg, $F85149)
+
+	If G.nscores > 0
+		p_Text(1, x0, 590, "Best score", $8B949E)
+		p_Text(2, x0, 608, StrStr(Scores[0].score), $F2C14E)
+	EndIf
+EndFunction
+
+Function p_DrawBoard()
+	Local i, k
+	Box(0, 0, BOARDPX, BOARDPX, $15291D)
+	For k = 10 To GRID - 10 Step 10
+		Line(k * CELL, 0, k * CELL, BOARDPX, $1B3324)
+		Line(0, k * CELL, BOARDPX, k * CELL, $1B3324)
+	Next
+
+	For i = 0 To G.nobs - 1
+		DisplayBrush(OBK[i] + 2, OBX[i] * CELL, OBY[i] * CELL)
+	Next
+	For i = 0 To G.ne - 1
+		If EAlive[i] Then DisplayBrush(2, EX[i] * CELL, EY[i] * CELL)
+	Next
+
+	If G.state <> "title"
+		If G.dead
+			Box(G.px * CELL - 3, G.py * CELL - 3, CELL + 6, CELL + 6, $F85149)
+		Else
+			Box(G.px * CELL - 2, G.py * CELL - 2, CELL + 4, CELL + 4, $1E5E7A)
+		EndIf
+		DisplayBrush(1, G.px * CELL, G.py * CELL)
+	EndIf
+EndFunction
+
+Function p_Draw()
+	Cls()
+	p_DrawBoard()
+	p_DrawPanel()
+
+	If G.state = "title" And G.showScores = False
+		p_Window(90, 110, 460, 400, "WELCOME")
+		p_TextC(3, 320, 150, "HOLLYBUGZ", $F2C14E)
+		p_TextC(2, 320, 215, "Outlast the bugs!", $E6EDF3)
+		p_TextC(2, 320, 250, "Every turn each bug steps one square", $9AA7B4)
+		p_TextC(2, 320, 272, "closer to you. Make them crash into", $9AA7B4)
+		p_TextC(2, 320, 294, "each other, or into rocks and rubble.", $9AA7B4)
+		p_TextC(2, 320, 326, "+1 point for every step you survive.", $9AA7B4)
+		p_TextC(2, 320, 348, "Clear all the bugs to reach the next level.", $9AA7B4)
+		p_TextC(2, 320, 392, "Choose speed:  1 = Step   2 = Slow   3 = Fast", $E6EDF3)
+		p_TextC(2, 320, 440, "Press SPACE or ENTER to start", $3FB950)
+		p_TextC(1, 320, 476, "H = high scores", $8B949E)
+	EndIf
+
+	If G.state = "levelup" And G.showScores = False
+		p_Window(120, 200, 400, 200, "LEVEL CLEARED")
+		p_TextC(4, 320, 245, "Level " .. StrStr(G.level) .. " complete!", $3FB950)
+		p_TextC(2, 320, 285, "Next: " .. StrStr(START_BUGS + G.level * BUGS_PER_LEVEL) .. " bugs", $E6EDF3)
+		If G.tele < MAX_TELEPORTS
+			p_TextC(2, 320, 310, "+1 teleport", $39A0FF)
+		EndIf
+		p_TextC(2, 320, 355, "Press SPACE or ENTER", $F2C14E)
+	EndIf
+
+	If G.state = "over" And G.showScores = False
+		p_Window(120, 200, 400, 200, "GAME OVER")
+		p_TextC(4, 320, 240, "The bugs got you!", $F85149)
+		p_TextC(2, 320, 280, "Score " .. StrStr(G.score) .. "   Level " .. StrStr(G.level), $E6EDF3)
+		p_TextC(2, 320, 340, "SPACE / ENTER = new game", $F2C14E)
+		p_TextC(1, 320, 368, "1/2/3 = speed   H = scores   ESC = title", $8B949E)
+	EndIf
+
+	If G.showScores Then p_DrawScores()
+	Flip()
+EndFunction
+
+;==============================================================================
+; Events
+;==============================================================================
+Function p_ToggleScores()
+	If G.showScores
+		G.showScores = False
+		G.turnStart = GetTimer(1) - G.held
+	Else
+		G.showScores = True
+		G.held = GetTimer(1) - G.turnStart
+	EndIf
+EndFunction
+
+Function p_SetMode(m)
+	G.mode = m
+	G.turnStart = GetTimer(1)
+	G.held = 0
+EndFunction
+
+Function p_OnKey(msg)
+	Local k = msg.Key
+	Local confirm = (k = "SPACE" Or k = "RETURN" Or k = "ENTER")
+	Local d
+
+	If G.showScores
+		If k = "H" Or k = "F1" Or k = "ESC" Or confirm Then p_ToggleScores()
+		Return
+	EndIf
+
+	If k = "H" Or k = "F1"
+		p_ToggleScores()
+		Return
+	EndIf
+
+	; speed can only be chosen between games (title / game over screens)
+	If k = "1" Or k = "2" Or k = "3"
+		If G.state = "title" Or G.state = "over"
+			If k = "1" Then p_SetMode(0)
+			If k = "2" Then p_SetMode(1)
+			If k = "3" Then p_SetMode(2)
+		EndIf
+		Return
+	EndIf
+
+	If G.state = "title" Or G.state = "over"
+		If confirm And GetTimer(1) >= G.lockUntil Then p_StartGame()
+		If k = "ESC"
+			If G.state = "title" Then End
+			G.state = "title"
+		EndIf
+		Return
+	EndIf
+
+	If G.state = "levelup"
+		If confirm And GetTimer(1) >= G.lockUntil Then p_NextLevel()
+		Return
+	EndIf
+
+	; --- playing ---
+	If k = "ESC"
+		p_GameOver(False)
+		Return
+	EndIf
+	If k = "SPACE"
+		p_PlayerTurn(0, 0, True)
+		Return
+	EndIf
+	d = KeyDir[k]
+	If d <> Nil Then p_PlayerTurn(d.dx, d.dy, False)
+EndFunction
+
+Function p_OnMouse(msg)
+	If G.showScores Then p_ToggleScores()
+EndFunction
+
+Function p_Tick(msg)
+	Local lim = 0
+	If G.mode = 1 Then lim = SLOW_MS
+	If G.mode = 2 Then lim = FAST_MS
+	If G.state = "play" And lim > 0 And G.showScores = False
+		; time is up: the turn ends automatically and the player just waits
+		If GetTimer(1) - G.turnStart >= lim Then p_PlayerTurn(0, 0, False)
+	EndIf
+	p_Draw()
+EndFunction
+
+;==============================================================================
+; Main
+;==============================================================================
+OpenFont(1, #SANS, 13)
+OpenFont(2, #SANS, 18)
+OpenFont(3, #SANS, 40)
+OpenFont(4, #SANS, 24)
+
+BeginDoubleBuffer()
+p_LoadSprites()
+p_LoadScores()
+StartTimer(1)
+
+InstallEventHandler({OnRawKeyDown = p_OnKey, OnMouseDown = p_OnMouse})
+SetInterval(1, p_Tick, 40)
+
+Repeat
+	WaitEvent
+Forever
