@@ -5,9 +5,12 @@
 ; Make them crash into each other or into rocks / rubble. Clear every bug
 ; to advance to the next (harder) level.
 ;
-; Needs the sprite PNGs next to this script:
-;     hb_player.png  hb_bug.png  hb_rock.png  hb_rubble.png
-; (If a PNG is missing, a plain coloured square is used instead.)
+; Requires Hollywood 11 or later.
+;
+; The sprite PNGs (hb_player.png, hb_bug.png, hb_rock.png, hb_rubble.png) are
+; linked in with @BRUSH, so they must be next to this script when you run or
+; compile it. Compiled executables contain the sprites; no PNGs are needed
+; at run time.
 ;
 ; Speeds:  1 = STEP (waits for you)
 ;          2 = SLOW (turn ends automatically after 3 seconds)
@@ -18,6 +21,12 @@
 
 @APPTITLE "HollyBugz"
 @DISPLAY {Title = "HollyBugz", Width = 840, Height = 640, ScaleMode = #SCALEMODE_AUTO, Sizeable = True, SmoothScale = True, KeepProportions = True, Color = $0D1117}
+
+; Sprites (linked into the executable when compiled)
+@BRUSH 1, "hb_player.png"
+@BRUSH 2, "hb_bug.png"
+@BRUSH 3, "hb_rock.png"
+@BRUSH 4, "hb_rubble.png"
 
 ;------------------------------------------------------------------------------
 ; Settings   (if you change GRID or CELL, also change the display size above:
@@ -128,20 +137,11 @@ EndFunction
 ;==============================================================================
 ; Sprites
 ;==============================================================================
-Function p_LoadSprite(id, fname, fallback)
-	If Exists(fname)
-		LoadBrush(id, fname)
-		ScaleBrush(id, CELL, CELL, True)
-	Else
-		CreateBrush(id, CELL, CELL, fallback)
-	EndIf
-EndFunction
-
 Function p_LoadSprites()
-	p_LoadSprite(1, "hb_player.png", $FFD728)
-	p_LoadSprite(2, "hb_bug.png",    $DC3228)
-	p_LoadSprite(3, "hb_rock.png",   $7D828C)
-	p_LoadSprite(4, "hb_rubble.png", $465F28)
+	Local id
+	For id = 1 To 4
+		ScaleBrush(id, CELL, CELL, True)
+	Next
 EndFunction
 
 ;==============================================================================
