@@ -11,6 +11,7 @@ A "Robots / Daleks" style game written in [Hollywood](https://www.hollywood-mal.
 | `hb_bug.png` | Enemy sprite (16×16) |
 | `hb_rock.png` | Rock obstacle sprite (16×16) |
 | `hb_rubble.png` | Rubble sprite (left behind when bugs crash) |
+| `hb_turn.wav` | Sound effect played at the end of every turn |
 | `HollyBugz.ico` | Windows icon (for shortcuts; Hollywood itself uses the PNGs below) |
 | `icons/` | Application icon in sizes 16 to 1024 px, used by `@APPICON` |
 | `HollyBugz.scores` | High score file, created automatically on first game over |

@@ -7,7 +7,7 @@
 ;
 ; Requires Hollywood 11 or later.
 ;
-; The sprite PNGs (hb_player.png, hb_bug.png, hb_rock.png, hb_rubble.png) are
+; The sound hb_turn.wav and the sprite PNGs (hb_player.png, hb_bug.png, hb_rock.png, hb_rubble.png) are
 ; linked in with @BRUSH, so they must be next to this script when you run or
 ; compile it. Compiled executables contain the sprites; no PNGs are needed
 ; at run time.
@@ -28,6 +28,9 @@
 @BRUSH 2, "hb_bug.png", {LoadAlpha = True}
 @BRUSH 3, "hb_rock.png", {LoadAlpha = True}
 @BRUSH 4, "hb_rubble.png", {LoadAlpha = True}
+
+; Sound effect played at the end of every turn (linked in when compiled)
+@SAMPLE 1, "hb_turn.wav"
 
 ;------------------------------------------------------------------------------
 ; Settings   (if you change GRID or CELL, also change the display size above:
@@ -401,6 +404,7 @@ Function p_PlayerTurn(dx, dy, teleport)
 	EndIf
 
 	p_EnemyTurn()
+	PlaySample(1)                ; turn is over: play the sound effect
 	G.turnStart = GetTimer(1)
 EndFunction
 
