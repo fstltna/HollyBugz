@@ -12,11 +12,10 @@ A "Robots / Daleks" style game written in [Hollywood](https://www.hollywood-mal.
 | `hb_rock.png` | Rock obstacle sprite (16×16) |
 | `hb_rubble.png` | Rubble sprite (left behind when bugs crash) |
 | `hb_turn.wav` | Sound effect played at the end of every turn |
-| `HollyBugz.ico` | Windows icon (for shortcuts; Hollywood itself uses the PNGs below) |
-| `icons/` | Application icon in sizes 16 to 1024 px, used by `@APPICON` |
-| `HollyBugz.scores` | High score file, created automatically on first game over |
+| `hb_icon.png` | Application icon (256×256), used by `@APPICON` |
+| `HollyBugz.ico` | Optional Windows icon for shortcuts |
 
-The sprites are linked into the game with `@BRUSH`. The PNGs must be in the same folder as the script when you run or compile it, but a compiled executable contains them, so you only need to distribute the executable (plus the score file it creates).
+The sprites are linked into the game with `@BRUSH`. The PNGs must be in the same folder as the script when you run or compile it, but a compiled executable contains them, so you only need to distribute the executable .
 
 ## Running
 
@@ -24,7 +23,7 @@ The sprites are linked into the game with `@BRUSH`. The PNGs must be in the same
 2. Open `HollyBugz.hws` in the Hollywood IDE, or run it with the Hollywood player.
 3. Optionally compile it to a standalone executable from the IDE. The sprites are embedded automatically.
 
-The script writes `HollyBugz.scores` to the current directory, so run it from a writable location.
+High scores are saved automatically in Hollywood's per-user preferences location for the app identifier `com.hollybugz.game` (a standard, platform-specific folder, not the current directory), so no write access to the game folder is needed.
 
 ## How to play
 
@@ -69,7 +68,7 @@ The `Q W E / A S D / Z X C` letters also work as an 8-way compass layout around 
 
 ## High scores
 
-The top 10 games are kept with their level and date, saved in `HollyBugz.scores`. Press `H` at any time to open the pop-up (the turn timer pauses while it is open). It also opens automatically when a game ends, and your latest score is highlighted. Click or press `H`, `ESC`, `SPACE` or `ENTER` to close it.
+The top 10 games are kept with their level and date, saved with Hollywood's `SavePrefs()` in the user's preferences location. Press `H` at any time to open the pop-up (the turn timer pauses while it is open). It also opens automatically when a game ends, and your latest score is highlighted. Click or press `H`, `ESC`, `SPACE` or `ENTER` to close it.
 
 ## Customising
 
@@ -85,4 +84,4 @@ The sprites can be swapped for your own PNGs of any size (keep the file names, o
 
 ## Notes
 
-The window can be resized; the game scales to fit. Changes to the scoreboard file format or sprite names are not required for gameplay, so you can delete `HollyBugz.scores` at any time to reset the high scores.
+The window can be resized; the game scales to fit. Changes to the scoreboard file format or sprite names are not required for gameplay, so call Hollywood's `DeletePrefs()` (or delete the app's preferences folder) to reset the high scores.

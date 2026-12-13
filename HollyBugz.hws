@@ -20,7 +20,8 @@
 ;==============================================================================
 
 @APPTITLE "HollyBugz"
-@APPICON {Ic16x16 = "icons/ic16x16.png", Ic24x24 = "icons/ic24x24.png", Ic32x32 = "icons/ic32x32.png", Ic48x48 = "icons/ic48x48.png", Ic64x64 = "icons/ic64x64.png", Ic96x96 = "icons/ic96x96.png", Ic128x128 = "icons/ic128x128.png", Ic256x256 = "icons/ic256x256.png", Ic512x512 = "icons/ic512x512.png", Ic1024x1024 = "icons/ic1024x1024.png"}
+@APPIDENTIFIER "com.hollybugz.game"
+@APPICON {Ic256x256 = "hb_icon.png"}
 @DISPLAY {Title = "HollyBugz", Width = 840, Height = 640, ScaleMode = #SCALEMODE_AUTO, Sizeable = True, SmoothScale = True, KeepProportions = True, Color = $0D1117}
 
 ; Sprites (linked into the executable when compiled)
@@ -45,7 +46,6 @@ Global BUGS_PER_LEVEL = 5        ; extra bugs for every new level
 Global MAX_TELEPORTS = 3
 Global SLOW_MS = 3000
 Global FAST_MS = 1000
-Global SCOREFILE = "HollyBugz.scores"
 
 ;------------------------------------------------------------------------------
 ; Game state
@@ -152,30 +152,21 @@ EndFunction
 ; High scores (top 10, with date)
 ;==============================================================================
 Function p_LoadScores()
+	; Scores live in Hollywood's per-user preferences store (see @APPIDENTIFIER),
+	; i.e. a standard platform-specific location, not the current directory.
+	Local prf = {count = 0, items = {}}
+	Local i
+	LoadPrefs(prf)
 	G.nscores = 0
-	If Exists(SCOREFILE)
-		Local err = ?OpenFile(2, SCOREFILE, #MODE_READ)
-		If err = #ERR_NONE
-			Local t = ReadTable(2)
-			CloseFile(2)
-			If t <> Nil
-				Local i
-				For i = 0 To t.count - 1
-					Scores[i] = t.items[i]
-				Next
-				G.nscores = t.count
-			EndIf
-		EndIf
-	EndIf
+	For i = 0 To prf.count - 1
+		Scores[i] = prf.items[i]
+	Next
+	G.nscores = prf.count
 EndFunction
 
 Function p_SaveScores()
-	Local t = {count = G.nscores, items = Scores}
-	Local err = ?OpenFile(2, SCOREFILE, #MODE_WRITE)
-	If err = #ERR_NONE
-		WriteTable(2, t)
-		CloseFile(2)
-	EndIf
+	Local prf = {count = G.nscores, items = Scores}
+	SavePrefs(prf)
 EndFunction
 
 Function p_RecordScore()
