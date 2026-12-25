@@ -82,18 +82,16 @@ If you change `GRID` or `CELL`, also update the `@DISPLAY` line so that `Width =
 
 The sprites can be swapped for your own PNGs of any size (keep the file names, or edit the `@BRUSH` lines); they are scaled to `CELL` pixels at startup. Using 16×16 images with the default `CELL = 8` gives a clean 2:1 reduction.
 
-## Building the snap
-
-Hollywood can't run inside the snap build, so compile the game first and let snapcraft pack the result:
-
-```
-./build-linux.sh
-snapcraft
-sudo snap install --dangerous ./hollybugz_*_amd64.snap
-```
-
-Set `HOLLYWOOD=/path/to/Hollywood` if Hollywood is not at `../Hollywood`. The snap's version comes from `@APPVERSION` in `HollyBugz.hws`.
-
 ## Notes
 
 The window can be resized; the game scales to fit. Changes to the scoreboard file format or sprite names are not required for gameplay, so call Hollywood's `DeletePrefs()` (or delete the app's preferences folder) to reset the high scores.
+
+## Building a Snap
+
+1. In the Hollywood IDE, compile `HollyBugz.hws` for **Linux** (x86_64). Save the result as `dist/HollyBugz` (no extension) inside this folder, and make it executable (`chmod +x dist/HollyBugz`).
+2. Install snapcraft: `sudo snap install snapcraft --classic`.
+3. From this folder run `snapcraft pack` to build `hollybugz_1.1_amd64.snap`.
+4. Test locally: `sudo snap install --dangerous hollybugz_1.1_amd64.snap`, then run `hollybugz`.
+5. Publish: `snapcraft login`, `snapcraft register hollybugz`, `snapcraft upload --release=stable hollybugz_1.1_amd64.snap`.
+
+The packaging files are `snap/snapcraft.yaml`, `snap/gui/hollybugz.desktop` and `snap/gui/hollybugz.png`. High scores are saved through `SavePrefs()`, which inside the snap lands in the snap's own per-user data folder, so no extra permissions are needed. If the game fails to start, check `ldd dist/HollyBugz` and add any missing libraries to `stage-packages`.

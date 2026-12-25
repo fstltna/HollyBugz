@@ -20,8 +20,6 @@
 ;==============================================================================
 
 @APPTITLE "HollyBugz"
-@APPVERSION "$VER: HollyBugz 1.0 (24.12.26)"
-@APPAUTHOR "Marisa Giancarla"
 @APPIDENTIFIER "com.hollybugz.game"
 @APPICON {Ic256x256 = "hb_icon.png"}
 @DISPLAY {Title = "HollyBugz", Width = 840, Height = 640, ScaleMode = #SCALEMODE_AUTO, Sizeable = True, SmoothScale = True, KeepProportions = True, Color = $0D1117}
@@ -636,8 +634,13 @@ Function p_OnKey(msg)
 		p_PlayerTurn(0, 0, True)
 		Return
 	EndIf
-	d = KeyDir[k]
-	If d <> Nil Then p_PlayerTurn(d.dx, d.dy, False)
+	; reading a table field that doesn't exist is an error in Hollywood, so
+	; keys that aren't movement keys (ALT, CTRL, SHIFT, F-keys...) must be
+	; checked with HaveItem() before they are looked up
+	If HaveItem(KeyDir, k)
+		d = KeyDir[k]
+		p_PlayerTurn(d.dx, d.dy, False)
+	EndIf
 EndFunction
 
 Function p_OnMouse(msg)
