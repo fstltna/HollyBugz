@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HollyBugz
+GenericName=Strategy Game
+Comment=Outrun the bugs and make them crash
+Exec=hollybugz
+Icon=${SNAP}/meta/gui/hollybugz.png
+Terminal=false
+Categories=Game;StrategyGame;
+Keywords=bugs;robots;chase;turn-based;arcade;

@@ -82,6 +82,18 @@ If you change `GRID` or `CELL`, also update the `@DISPLAY` line so that `Width =
 
 The sprites can be swapped for your own PNGs of any size (keep the file names, or edit the `@BRUSH` lines); they are scaled to `CELL` pixels at startup. Using 16×16 images with the default `CELL = 8` gives a clean 2:1 reduction.
 
+## Building the snap
+
+Hollywood can't run inside the snap build, so compile the game first and let snapcraft pack the result:
+
+```
+./build-linux.sh
+snapcraft
+sudo snap install --dangerous ./hollybugz_*_amd64.snap
+```
+
+Set `HOLLYWOOD=/path/to/Hollywood` if Hollywood is not at `../Hollywood`. The snap's version comes from `@APPVERSION` in `HollyBugz.hws`.
+
 ## Notes
 
 The window can be resized; the game scales to fit. Changes to the scoreboard file format or sprite names are not required for gameplay, so call Hollywood's `DeletePrefs()` (or delete the app's preferences folder) to reset the high scores.

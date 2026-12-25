@@ -20,6 +20,8 @@
 ;==============================================================================
 
 @APPTITLE "HollyBugz"
+@APPVERSION "$VER: HollyBugz 1.0 (24.12.26)"
+@APPAUTHOR "Marisa Giancarla"
 @APPIDENTIFIER "com.hollybugz.game"
 @APPICON {Ic256x256 = "hb_icon.png"}
 @DISPLAY {Title = "HollyBugz", Width = 840, Height = 640, ScaleMode = #SCALEMODE_AUTO, Sizeable = True, SmoothScale = True, KeepProportions = True, Color = $0D1117}
